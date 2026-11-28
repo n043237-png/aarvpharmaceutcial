@@ -26,12 +26,24 @@ import { SystemSettingsView } from '@/components/admin/SystemSettingsView';
 export default function AdminMasterConsolePage() {
   const router = useRouter();
   const { user, token, setAuth, logout } = useAuthStore();
-  const isAuthenticated = Boolean(user);
+  const [mounted, setMounted] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('products');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [backupLoading, setBackupLoading] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isAdmin = Boolean(user && (user.role === 'ADMIN' || (user as any)?.role === 'SUPER_ADMIN'));
+
+  useEffect(() => {
+    if (mounted && !isAdmin) {
+      router.replace('/admin/login');
+    }
+  }, [mounted, isAdmin, router]);
 
   // Mock Telemetry Data
   const [metrics, setMetrics] = useState({
@@ -140,21 +152,16 @@ export default function AdminMasterConsolePage() {
     }
   };
 
-  const handleQuickAdminLogin = () => {
-    setAuth(
-      {
-        id: 'admin-01',
-        email: 'admin@aarvpharmaceutical.com',
-        fullName: 'Super Administrator',
-        role: 'ADMIN',
-      },
-      'local_offline_admin_token'
+  if (!mounted || !isAdmin) {
+    return (
+      <div className="min-h-screen bg-brand-950 flex items-center justify-center text-gold-300">
+        <div className="text-center">
+          <ShieldCheck className="w-10 h-10 mx-auto mb-3 animate-pulse text-gold-400" />
+          <p className="text-sm font-medium">Verifying administrator authorization...</p>
+        </div>
+      </div>
     );
-    showToast('Authenticated as Master Administrator', 'success');
-  };
-
-  // If not authenticated, offer quick admin sign in
-  const isAdmin = user?.role === 'ADMIN' || (user as any)?.role === 'SUPER_ADMIN';
+  }
 
   return (
     <div className="min-h-screen bg-neutral-100/70 p-3 sm:p-6 lg:p-8 font-sans">
@@ -175,32 +182,6 @@ export default function AdminMasterConsolePage() {
             )}
             <span>{toastMessage.text}</span>
           </div>
-        </div>
-      )}
-
-      {/* Admin Quick Unlock Banner if guest */}
-      {!isAuthenticated && (
-        <div className="max-w-4xl mx-auto mb-6 bg-brand-950 text-white rounded-3xl p-6 border border-brand-800 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-brand-800 text-gold-400">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-gold-200">
-                AARV Master Operations Console
-              </div>
-              <div className="text-xs text-neutral-400">
-                Offline Localhost Session: Click below to authenticate with master credentials.
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={handleQuickAdminLogin}
-            className="px-5 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-brand-950 font-bold text-xs flex items-center gap-2 shadow-md transition-all shrink-0"
-          >
-            <span>Unlock Master Admin</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
         </div>
       )}
 
@@ -228,7 +209,7 @@ export default function AdminMasterConsolePage() {
             userRole={user?.role || 'SUPER_ADMIN'}
             onLogout={() => {
               logout();
-              router.push('/auth/login');
+              router.push('/admin/login');
             }}
             counts={{
               lowStock: metrics.summary.lowStockCount,
