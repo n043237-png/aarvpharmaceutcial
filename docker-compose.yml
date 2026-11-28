@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aarv-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: aarv_admin
+      POSTGRES_PASSWORD: aarv_secure_pass_2026
+      POSTGRES_DB: aarv_pharma_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - aarv_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aarv_admin -d aarv_pharma_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: aarv-pgadmin
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@aarvpharmaceutical.com
+      PGADMIN_DEFAULT_PASSWORD: aarv_admin_pass
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+
+volumes:
+  aarv_pgdata:
+    driver: local

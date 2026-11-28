@@ -1,0 +1,602 @@
+// AARV Pharmaceutical - Local Offline-First PostgreSQL Schema
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  DOCTOR
+  INVENTORY_MANAGER
+  CONTENT_MANAGER
+  MARKETING_MANAGER
+  SEO_MANAGER
+  HR_MANAGER
+  VIEWER
+  CUSTOMER
+}
+
+enum Permission {
+  VIEW
+  CREATE
+  EDIT
+  DELETE
+  EXPORT
+  IMPORT
+  RESTORE
+  BACKUP
+  CONFIGURE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ConsultStatus {
+  REQUESTED
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum LeadStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  ARCHIVED
+}
+
+enum DealerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum ApplicationStatus {
+  PENDING
+  SHORTLISTED
+  INTERVIEWED
+  HIRED
+  REJECTED
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum BannerType {
+  HOMEPAGE_HERO
+  PROMO_STRIP
+  PRODUCT_BANNER
+  CATEGORY_BANNER
+  POPUP
+}
+
+model User {
+  id                   String         @id @default(uuid())
+  email                String         @unique
+  passwordHash         String
+  fullName             String
+  phone                String?
+  role                 Role           @default(CUSTOMER)
+  permissions          String[]       @default([]) // Fine-grained permissions
+  avatarUrl            String?
+  isActive             Boolean        @default(true)
+  isDeleted            Boolean        @default(false)
+  deletedAt            DateTime?
+  failedLoginAttempts  Int            @default(0)
+  lockedUntil          DateTime?
+  lastLoginAt          DateTime?
+  lastLoginIp          String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  orders               Order[]
+  consultations        Consultation[] @relation("PatientConsultations")
+  assignedConsultations Consultation[] @relation("DoctorConsultations")
+  reviews              Review[]
+  uploadedFiles        UploadedFile[]
+  blogPosts            BlogPost[]
+  activityLogs         ActivityLog[]
+  refreshTokens        RefreshToken[]
+  passwordResetTokens  PasswordResetToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  isRevoked Boolean  @default(false)
+  createdAt DateTime @default(now())
+  ipAddress String?
+  userAgent String?
+
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("password_reset_tokens")
+}
+
+model Category {
+  id           String     @id @default(uuid())
+  name         String     @unique
+  slug         String     @unique
+  description  String?
+  icon         String?
+  imageUrl     String?
+  parentId     String?
+  parent       Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Category[] @relation("CategoryHierarchy")
+  displayOrder Int        @default(0)
+  isActive     Boolean    @default(true)
+  isDeleted    Boolean    @default(false)
+  deletedAt    DateTime?
+  seoTitle     String?
+  seoDesc      String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  products     Product[]
+
+  @@map("categories")
+}
+
+model Concern {
+  id           String           @id @default(uuid())
+  name         String           @unique
+  slug         String           @unique
+  tagline      String?
+  icon         String?
+  description  String?
+  symptoms     String[]
+  colorCode    String?          @default("#2E7D32")
+  displayOrder Int              @default(0)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  products     ProductConcern[]
+
+  @@map("concerns")
+}
+
+model Product {
+  id              String           @id @default(uuid())
+  name            String
+  slug            String           @unique
+  sku             String           @unique
+  brief           String
+  description     String
+  price           Float
+  compareAtPrice  Float?
+  discountPercent Int?             @default(0)
+  stock           Int              @default(50)
+  lowStockAlert   Int              @default(10)
+  dosage          String?
+  benefits        String[]
+  keyIngredients  Json?
+  specifications  Json?
+  howToUse        String?
+  safetyWarning   String?
+  sideEffects     String?
+  status          PublishStatus    @default(PUBLISHED)
+  isDeleted       Boolean          @default(false)
+  deletedAt       DateTime?
+  ayushCertified  Boolean          @default(true)
+  gmpCertified    Boolean          @default(true)
+  heavyMetalFree  Boolean          @default(true)
+  isBestSeller    Boolean          @default(false)
+  isFeatured      Boolean          @default(false)
+  isNew           Boolean          @default(false)
+  rating          Float            @default(4.8)
+  reviewsCount    Int              @default(0)
+  images          String[]         // Local file paths
+  tags            String[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  categoryId      String
+  category        Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  concerns        ProductConcern[]
+  orderItems      OrderItem[]
+  reviews         Review[]
+  batches         InventoryBatch[]
+
+  @@map("products")
+}
+
+model ProductConcern {
+  productId String
+  concernId String
+
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  concern   Concern @relation(fields: [concernId], references: [id], onDelete: Cascade)
+
+  @@id([productId, concernId])
+  @@map("product_concerns")
+}
+
+model Supplier {
+  id          String           @id @default(uuid())
+  name        String
+  code        String           @unique
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  gstNumber   String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  batches     InventoryBatch[]
+
+  @@map("suppliers")
+}
+
+model InventoryBatch {
+  id                String    @id @default(uuid())
+  productId         String
+  batchNumber       String    @unique
+  quantity          Int       @default(0)
+  purchaseCost      Float     @default(0)
+  sellingPrice      Float     @default(0)
+  mfdDate           DateTime?
+  expiryDate        DateTime?
+  supplierName      String?
+  supplierId        String?
+  supplier          Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  warehouseLocation String?   @default("Main Solan Warehouse")
+  status            String    @default("IN_STOCK")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  product           Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("inventory_batches")
+}
+
+model Order {
+  id              String        @id @default(uuid())
+  orderNumber     String        @unique
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestName       String?
+  guestEmail      String?
+  guestPhone      String?
+  subtotal        Float
+  discount        Float         @default(0)
+  shippingFee     Float         @default(0)
+  total           Float
+  status          OrderStatus   @default(PENDING)
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   String        @default("COD")
+  shippingAddress Json
+  trackingNumber  String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  items           OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String   @id @default(uuid())
+  orderId    String
+  productId  String
+  quantity   Int
+  unitPrice  Float
+  totalPrice Float
+
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@map("order_items")
+}
+
+model Consultation {
+  id              String        @id @default(uuid())
+  patientName     String
+  patientEmail    String
+  patientPhone    String
+  patientAge      Int?
+  patientGender   String?
+  concern         String
+  symptoms        String?
+  preferredDate   DateTime?
+  preferredSlot   String?
+  status          ConsultStatus @default(REQUESTED)
+  doctorNotes     String?
+  prescriptionUrl String?
+  userId          String?
+  user            User?         @relation("PatientConsultations", fields: [userId], references: [id], onDelete: SetNull)
+  doctorId        String?
+  doctor          User?         @relation("DoctorConsultations", fields: [doctorId], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("consultations")
+}
+
+model Enquiry {
+  id           String     @id @default(uuid())
+  name         String
+  email        String
+  phone        String
+  subject      String
+  inquiryType  String     @default("General")
+  organization String?
+  message      String
+  status       LeadStatus @default(NEW)
+  assignedTo   String?
+  adminNotes   String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("enquiries")
+}
+
+model Dealer {
+  id            String       @id @default(uuid())
+  companyName   String
+  contactPerson String
+  email         String       @unique
+  phone         String
+  gstNumber     String?
+  address       String
+  city          String
+  state         String
+  status        DealerStatus @default(PENDING)
+  documents     String[]     // Local paths to trade license, GST certificates
+  notes         String?
+  isDeleted     Boolean      @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@map("dealers")
+}
+
+model CareerApplication {
+  id            String            @id @default(uuid())
+  applicantName String
+  email         String
+  phone         String
+  position      String
+  experience    String?
+  resumeUrl     String            // Local path to stored PDF/DOC
+  coverNote     String?
+  status        ApplicationStatus @default(PENDING)
+  hrNotes       String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@map("career_applications")
+}
+
+model BlogPost {
+  id          String        @id @default(uuid())
+  title       String
+  slug        String        @unique
+  excerpt     String
+  content     String
+  category    String
+  tags        String[]
+  coverImage  String
+  readTime    String        @default("5 min read")
+  status      PublishStatus @default(PUBLISHED)
+  featured    Boolean       @default(false)
+  isDeleted   Boolean       @default(false)
+  deletedAt   DateTime?
+  authorId    String?
+  author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@map("blog_posts")
+}
+
+model Banner {
+  id           String     @id @default(uuid())
+  title        String
+  subtitle     String?
+  bannerType   BannerType @default(HOMEPAGE_HERO)
+  imageUrl     String     // Local upload path
+  ctaText      String?
+  ctaLink      String?
+  displayOrder Int        @default(0)
+  isActive     Boolean    @default(true)
+  startDate    DateTime?
+  endDate      DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("banners")
+}
+
+model Review {
+  id                 String   @id @default(uuid())
+  productId          String
+  userId             String?
+  authorName         String
+  rating             Int
+  title              String
+  comment            String
+  isVerifiedPurchase Boolean  @default(true)
+  isApproved         Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user               User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("reviews")
+}
+
+model UploadedFile {
+  id           String   @id @default(uuid())
+  filename     String   @unique
+  originalName String
+  mimeType     String
+  size         Int
+  path         String   // Local filesystem path
+  url          String   // Local HTTP access URL
+  thumbnailUrl String?  // WebP generated thumbnail
+  category     String   @default("general") // products, blogs, banners, gallery, certificates, catalogues, resumes, temp
+  uploaderId   String?
+  uploader     User?    @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@map("uploaded_files")
+}
+
+model Testimonial {
+  id           String   @id @default(uuid())
+  authorName   String
+  authorRole   String?  // e.g. "Ayurvedic Medical Officer", "Caregiver"
+  organization String?
+  content      String
+  rating       Int      @default(5)
+  avatarUrl    String?
+  isFeatured   Boolean  @default(false)
+  isApproved   Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@map("testimonials")
+}
+
+model Certificate {
+  id           String    @id @default(uuid())
+  title        String
+  issuingBody  String
+  certNumber   String?
+  validUntil   DateTime?
+  imageUrl     String
+  pdfUrl       String?
+  displayOrder Int       @default(0)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+
+  @@map("certificates")
+}
+
+model GalleryItem {
+  id           String   @id @default(uuid())
+  title        String
+  category     String   @default("manufacturing") // manufacturing, r_and_d, herbal_garden, quality_control
+  imageUrl     String
+  thumbnailUrl String?
+  caption      String?
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@map("gallery_items")
+}
+
+model TimelineItem {
+  id           String   @id @default(uuid())
+  year         String
+  title        String
+  description  String
+  imageUrl     String?
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@map("timeline_items")
+}
+
+model DownloadItem {
+  id            String   @id @default(uuid())
+  title         String
+  description   String?
+  fileUrl       String
+  fileType      String   @default("PDF")
+  fileSizeBytes Int      @default(0)
+  downloadCount Int      @default(0)
+  displayOrder  Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@map("downloads")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // LOGIN, LOGOUT, CREATE_PRODUCT, UPDATE_STOCK, BACKUP_DB, etc.
+  module    String   // AUTH, PRODUCTS, INVENTORY, ORDERS, SETTINGS
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@map("activity_logs")
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String
+  group       String   @default("general") // general, contact, email, seo, appearance
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model DatabaseBackup {
+  id          String   @id @default(uuid())
+  filename    String   @unique
+  sizeBytes   Int
+  backupType  String   @default("MANUAL") // MANUAL, SCHEDULED
+  status      String   @default("COMPLETED")
+  path        String   // Local filesystem path
+  createdAt   DateTime @default(now())
+
+  @@map("database_backups")
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("newsletter_subscribers")
+}
